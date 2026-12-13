@@ -6,6 +6,7 @@
 #include "game_session.h"
 #include "game_util.h"
 #include "launchers.h"
+#include "runtime_roles.h"
 
 #include <nlohmann/json.hpp>
 
@@ -1326,6 +1327,64 @@ static void testEditorsAndVisibleGames()
            (int)DetectionResult::Decision::Ignored);
 }
 
+static void writeBinary(const fs::path& p, const std::string& bytes)
+{
+  fs::create_directories(p.parent_path());
+  std::ofstream out(p, std::ios::binary);
+  out.write(bytes.data(), (std::streamsize)bytes.size());
+}
+
+// Minimal PE image: DOS header pointing at "PE\0\0" at 0x40, a COFF header with
+// no optional header, then the named 40-byte section headers.
+static std::string peWithSections(const std::vector<std::string>& names)
+{
+  std::string image(0x40, '\0');
+  image[0] = 'M';
+  image[1] = 'Z';
+  image[0x3c] = 0x40;
+  std::string coff(24, '\0');
+  coff[0] = 'P';
+  coff[1] = 'E';
+  coff[6] = (char)names.size();
+  image += coff;
+  for (const auto& name : names) {
+    std::string section(40, '\0');
+    section.replace(0, name.size(), name);
+    image += section;
+  }
+  return image + std::string(64, '\x90');
+}
+
+static void testGodotExportLayout()
+{
+  TestDir dir("godot-export");
+  // Separate data pack next to the player, on Windows and Linux.
+  writeBinary(dir.root / "split" / "MyGame.exe", peWithSections({".text"}));
+  writeBinary(dir.root / "split" / "MyGame.pck", "GDPC");
+  CHECK(isGodotExport(dir.root / "split" / "MyGame.exe"));
+  writeBinary(dir.root / "linux" / "my_game.x86_64", "\x7f" "ELF");
+  writeBinary(dir.root / "linux" / "my_game.pck", "GDPC");
+  CHECK(isGodotExport(dir.root / "linux" / "my_game.x86_64"));
+  // Pack embedded at the end of the executable.
+  writeBinary(dir.root / "embedded" / "game.x86_64", std::string("\x7f" "ELF", 4) + std::string(32, '\0') + "GDPC");
+  CHECK(isGodotExport(dir.root / "embedded" / "game.x86_64"));
+  // Windows export templates reserve a "pck" section even when the pack is separate.
+  writeBinary(dir.root / "template" / "game.exe", peWithSections({".text", ".rdata", "pck"}));
+  CHECK(isGodotExport(dir.root / "template" / "game.exe"));
+
+  // Ordinary executables, the editor binary, and unrelated packs are not Godot exports.
+  writeBinary(dir.root / "plain" / "app.exe", peWithSections({".text", ".rdata", ".pckx"}));
+  writeBinary(dir.root / "plain" / "other.pck", "GDPC");
+  CHECK(!isGodotExport(dir.root / "plain" / "app.exe"));
+  writeBinary(dir.root / "plain" / "godot_v4.3-stable_win64.exe", peWithSections({".text", ".rdata"}));
+  CHECK(!isGodotExport(dir.root / "plain" / "godot_v4.3-stable_win64.exe"));
+  writeBinary(dir.root / "plain" / "tiny.exe", "MZ");
+  CHECK(!isGodotExport(dir.root / "plain" / "tiny.exe"));
+  CHECK(!isGodotExport(dir.root / "plain" / "missing.exe"));
+  CHECK(!isGodotExport(dir.root / "plain" / "other.pck"));
+  CHECK(!isGodotExport(fs::path()));
+}
+
 
 static void testLiveUnknownEvidence()
 {
@@ -1481,6 +1540,8 @@ int main()
     testDetectorNonGames();
     testEditorsAndVisibleGames();
     std::printf("ok: detector/non-games\n");
+    testGodotExportLayout();
+    std::printf("ok: detector/godot-export\n");
     testMinimizedKnownGames();
     std::printf("ok: detector/minimized-known\n");
     testDetectorLauncherChain();
