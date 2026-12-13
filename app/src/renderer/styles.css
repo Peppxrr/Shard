@@ -947,8 +947,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; }
 [data-shard-modal="export-result"] .modal__head { align-items: center; }
 [data-shard-modal="export-result"] .modal__body { padding: 0; }
 .export-result__heading { display: flex; align-items: center; gap: var(--sp-3); }
-.export-result__status { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); }
-.export-result__status[data-error="true"] { background: var(--danger-soft); color: var(--danger); }
+.export-result__status { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--r-pill); background: var(--danger-soft); color: var(--danger); }
 .export-result { padding: var(--sp-5); display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--sp-4) var(--sp-5); }
 .export-result__thumbnail { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
 .export-result__file, .export-result__actions { grid-column: 2; }

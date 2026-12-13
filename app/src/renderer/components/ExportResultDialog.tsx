@@ -57,7 +57,7 @@ export function ExportResultDialog({ progress, onClose, onLibrary, onOpen }: {
 
   return (
     <Modal open variant="export-result" onClose={onClose}
-      title={<span className="export-result__heading"><span className="export-result__status" data-error={!!progress.error}><Icon name={progress.error ? "x" : "check"} size={18} /></span>{progress.error ? "Export failed" : "Export complete"}</span>}
+      title={<span className="export-result__heading">{progress.error && <span className="export-result__status" data-error="true"><Icon name="x" size={18} /></span>}{progress.error ? "Export failed" : "Export complete"}</span>}
       sub={progress.error ? "Your edit is still here. You can try exporting again." : "Ready to watch or share."}>
       <div data-shard-slot="editor-export" data-shard-state={progress.error ? "error" : "complete"} className="export-result">
         {result && !progress.error && <>
