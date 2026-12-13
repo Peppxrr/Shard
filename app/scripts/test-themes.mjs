@@ -109,15 +109,17 @@ try {
 // Renderer transaction tests: late reads and failed sheets cannot replace the
 // latest selection or leave mixed old/new CSS or option attributes behind.
 class Element {
-  attrs = new Map(); dataset = {}; textContent = ""; media = "";
+  attrs = new Map(); dataset = {}; textContent = ""; media = ""; inserted = 0;
+  get isConnected() { return head.includes(this); }
   remove() { const i = head.indexOf(this); if (i >= 0) head.splice(i, 1); }
+  before(el) { el.remove(); el.inserted++; head.splice(head.indexOf(this), 0, el); }
   setAttribute(k, v) { this.attrs.set(k, v); }
   removeAttribute(k) { this.attrs.delete(k); }
   hasAttribute(k) { return k === "data-shard-theme-options" && "shardThemeOptions" in this.dataset; }
 }
 class Link extends Element {}
 const head = [], html = new Element();
-const document = { documentElement: html, body: new Element(), createElement: tag => tag === "link" ? new Link() : new Element(), head: { append(el) { el.remove(); head.push(el); if (el instanceof Link && el.media === "not all") queueMicrotask(() => el.href.includes("broken") ? el.onerror() : el.onload()); } } };
+const document = { documentElement: html, body: new Element(), createElement: tag => tag === "link" ? new Link() : new Element(), head: { append(el) { el.remove(); el.inserted++; head.push(el); if (el instanceof Link && el.media === "not all") queueMicrotask(() => el.href.includes("broken") ? el.onerror() : el.onload()); } } };
 const events = new EventTarget();
 const slow = Promise.withResolvers();
 let override = null;
@@ -131,5 +133,12 @@ await manager.applyTheme("broken", { keepOnError: true }); assert.equal(manager.
 assert.equal(head.some(el => el.href?.includes("broken")), false);
 override = "shard-theme://local/r1/custom.css";
 await manager.applyTheme("afterglow"); assert.equal(head.at(-1).href, override); assert.equal(manager.getThemeState().error, null);
+// Re-inserting a loaded <link> makes Chromium fetch it again, so the theme-change
+// event (and its --icon-* reads) would run before the sheet applies.
+assert.ok(head.filter(el => el instanceof Link).every(el => el.inserted === 1), "loaded theme sheets are inserted once");
+assert.deepEqual(head.map(el => el instanceof Link ? el.href : "shardThemeOptions" in el.dataset ? "options" : "style"),
+  ["shard-theme://local/r1/afterglow/theme.css", "options", override]);
+await manager.applyTheme("midnight");
+assert.deepEqual(head.map(el => el instanceof Link ? el.href : "shardThemeOptions" in el.dataset ? "options" : "style"), ["style", "options", override]);
 await manager.applyTheme("broken"); assert.equal(manager.getSelectedId(), "default"); assert.equal(html.attrs.has("data-theme-compact"), false);
 console.log("PASS theme manifest, options, CSS URLs, legacy discovery, collisions, persistence, resource boundaries, live reload, switching races, failure recovery, and override order");

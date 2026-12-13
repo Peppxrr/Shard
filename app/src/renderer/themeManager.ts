@@ -94,10 +94,18 @@ export async function applyTheme(id: string, opts: { keepOnError?: boolean } = {
     const override = await window.shardThemes.readCustomCss();
     if (override) await loadSheet(override, elements);
     if (request !== generation) { elements.forEach(el => el.remove()); return active.meta.id; }
-    // Reappend in declaration order, after base CSS and before personal overrides.
-    for (const el of elements) {
+    // Insert in declaration order, after base CSS and before personal overrides.
+    // Loaded sheets stay where loadSheet put them, already in order: moving a <link>
+    // makes Chromium fetch it again, so the change below would be announced (and
+    // --icon-* tokens read) before the theme's rules apply.
+    let next: HTMLElement | null = null;
+    for (const el of [...elements].reverse()) {
       if (el instanceof HTMLLinkElement) el.media = "all";
-      document.head.append(el);
+      if (!el.isConnected) {
+        if (next) next.before(el);
+        else document.head.append(el);
+      }
+      next = el;
     }
     activeElements.forEach(el => el.remove());
     activeElements = elements;
