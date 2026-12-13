@@ -1006,6 +1006,8 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; }
 /* Linux: the game is recorded through the desktop screencast (capture.method). */
 [data-shard-component="capture-method-notice"] { margin: 0 var(--sp-5) var(--sp-4); }
 [data-shard-component="capture-method-notice"] > svg { flex-shrink: 0; margin-top: 2px; color: var(--warn); }
+[data-shard-slot="capture-primary"] [data-shard-component="hotkeys-elevated-notice"] { margin: 0 var(--sp-5) var(--sp-4); }
+[data-shard-component="hotkeys-elevated-notice"] > svg { flex-shrink: 0; margin-top: 2px; color: var(--warn); }
 .perf-hint { margin-left: var(--sp-2); color: var(--warn); white-space: nowrap; }
 .capture__save { display: flex; align-items: center; gap: var(--sp-3); flex: 1; flex-wrap: wrap; }
 .capture__save .seg { height: var(--control-height); padding: 0; gap: var(--sp-1); border: 0; background: transparent; }

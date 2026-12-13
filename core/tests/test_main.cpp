@@ -5,6 +5,7 @@
 #include "game_registry.h"
 #include "game_session.h"
 #include "game_util.h"
+#include "hotkey_combo.h"
 #include "launchers.h"
 #include "runtime_roles.h"
 
@@ -1552,6 +1553,62 @@ static void testMinimizedKnownGames()
   CHECK(!isDetected(detect(proc("indie.exe", 1507), minimized, editor)));
 }
 
+// Electron accelerators as the hotkey editor writes them -> the virtual keys
+// the elevated core's keyboard hook matches (global_shortcuts_windows.cpp).
+static void testHotkeyCombos()
+{
+  // Fake US layout: '!' is Shift+1, '-' is VK_OEM_MINUS, '+' is VK_OEM_PLUS.
+  const auto layout = [](char32_t c) -> uint32_t {
+    if (c == U'!') return '1';
+    if (c == U'-') return 0xbd;
+    if (c == U'+' || c == U'=') return 0xbb;
+    return 0;
+  };
+  const auto parse = [&](const std::string& accelerator, HotkeyCombo& combo, std::string& error) {
+    return parseHotkeyCombo(accelerator, combo, error, layout);
+  };
+  HotkeyCombo combo;
+  std::string error;
+  CHECK(parse("Ctrl+Shift+F8", combo, error));
+  CHECK((combo == HotkeyCombo{0x77, true, false, true, false}));
+  CHECK(parse("Alt+F10", combo, error));
+  CHECK((combo == HotkeyCombo{0x79, false, true, false, false}));
+  CHECK(parse("F24", combo, error));
+  CHECK(combo.vk == 0x87 && !combo.ctrl && !combo.alt && !combo.shift && !combo.win);
+  CHECK(parse("CommandOrControl+k", combo, error)); // lower-case letter
+  CHECK((combo == HotkeyCombo{'K', true, false, false, false}));
+  CHECK(parse("Ctrl+7", combo, error));
+  CHECK(combo.vk == '7');
+  CHECK(parse("Ctrl+Shift+!", combo, error)); // Shift+1 as the editor records it on Windows
+  CHECK((combo == HotkeyCombo{'1', true, false, true, false}));
+  CHECK(parse("Alt+-", combo, error));
+  CHECK(combo.vk == 0xbd && combo.alt);
+  CHECK(parse("Ctrl+Plus", combo, error));
+  CHECK(combo.vk == 0xbb && combo.ctrl);
+  CHECK(parse("Ctrl+Space", combo, error) && combo.vk == 0x20);
+  CHECK(parse("Alt+Up", combo, error) && combo.vk == 0x26);
+  CHECK(parse("Ctrl+PageDown", combo, error) && combo.vk == 0x22);
+  CHECK(parse("Ctrl+Delete", combo, error) && combo.vk == 0x2e);
+  CHECK(parse("Shift+PrintScreen", combo, error) && combo.vk == 0x2c && combo.shift);
+  CHECK(parse("Ctrl+num5", combo, error) && combo.vk == 0x65);
+  CHECK(parse("MediaPlayPause", combo, error) && combo.vk == 0xb3);
+  CHECK(parse("Super+F1", combo, error) && combo.win);
+
+  error.clear();
+  CHECK(!parse("Hyper+F8", combo, error));
+  CHECK(error == "Unsupported modifier \"Hyper\"");
+  error.clear();
+  CHECK(!parse("Ctrl+F25", combo, error));
+  CHECK(error == "Unsupported key \"F25\"");
+  error.clear();
+  CHECK(!parse("Ctrl+", combo, error)); // trailing plus: no key
+  CHECK(!error.empty());
+  error.clear();
+  CHECK(!parse("Ctrl+@", combo, error)); // the layout has no key for it
+  CHECK(error == "Unsupported key \"@\"");
+  CHECK(!parse("", combo, error));
+}
+
 int main()
 {
   try {
@@ -1582,6 +1639,8 @@ int main()
     std::printf("ok: detector/non-games\n");
     testGodotExportLayout();
     std::printf("ok: detector/godot-export\n");
+    testHotkeyCombos();
+    std::printf("ok: hotkeys/combos\n");
     testMinimizedKnownGames();
     std::printf("ok: detector/minimized-known\n");
     testDetectorLauncherChain();

@@ -402,6 +402,13 @@ bool processElevated()
   return geteuid() == 0;
 }
 
+// Linux input has no integrity levels: hotkeys reach root and user windows
+// alike (Wayland: through the desktop's shortcut service).
+std::optional<bool> processElevated(uint32_t)
+{
+  return std::nullopt;
+}
+
 const char* processPriorityClassName()
 {
   errno = 0;

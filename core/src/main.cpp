@@ -275,7 +275,8 @@ int main(int argc, char** argv)
   };
   g_server = &server;
 
-  // Desktop global shortcuts (Linux KDE); bound by the app via hotkeys.bind.
+  // Desktop global shortcuts (Linux KDE; Windows: elevated core only); bound
+  // by the app via hotkeys.bind.
   platform::startGlobalShortcuts([&events](const std::string& id) { events.emit("hotkey.pressed", {{"id", id}}); });
   struct GlobalShortcutsGuard {
     ~GlobalShortcutsGuard() { platform::stopGlobalShortcuts(); }

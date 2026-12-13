@@ -48,7 +48,7 @@ export function RecordingPerformanceCard() {
       <label className="setting-row setting-row--switch">
         <span className="setting-row__copy">
           <strong>Recording priority</strong>
-          <span>Gives recording GPU time ahead of the game. <span data-shard-slot="priority-warning">When the GPU is fully loaded, this may slightly reduce game performance to keep recording smooth.</span> Windows asks for administrator permission when enabling Recording priority. Shard may ask again after updates to the capture core.</span>
+          <span>Gives recording GPU time ahead of the game. <span data-shard-slot="priority-warning">When the GPU is fully loaded, this may slightly reduce game performance to keep recording smooth.</span> It also lets your shortcuts work in games that run as administrator. Windows asks for administrator permission when enabling Recording priority. Shard may ask again after updates to the capture core.</span>
         </span>
         <Toggle checked={status?.enabled ?? false} disabled={state === "loading" || state === "unsupported" || state === "busy"} onChange={setConfirm} />
       </label>

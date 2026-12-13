@@ -22,6 +22,9 @@ const char* gpuVendorName(uint32_t vendorId);
 
 // True when this process token is elevated (administrator).
 bool processElevated();
+// Whether another process runs elevated; nullopt when it cannot be read (or
+// the platform has no such notion: Linux).
+std::optional<bool> processElevated(uint32_t pid);
 // CPU priority class of this process ("normal", "high", ...). Shard never
 // changes it; this records what the launcher (e.g. Task Scheduler) gave us.
 const char* processPriorityClassName();

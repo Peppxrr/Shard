@@ -1,6 +1,9 @@
 // Desktop-owned global shortcuts (RPC hotkeys.bind / event hotkey.pressed).
 //
-// Windows: unsupported here; the app observes keys itself (uiohook).
+// Windows: a non-consuming low-level keyboard hook, only in an elevated core
+// (Recording priority), so hotkeys also reach games that run as
+// administrator. A normal core reports unsupported; the app then observes
+// keys itself (uiohook).
 // Linux (KDE Plasma): KDE's kglobalaccel service, which lives inside KWin on
 // Plasma 6. Shortcuts appear in System Settings > Shortcuts under "Shard" and
 // fire while the core runs. Other desktops: unsupported (the app falls back

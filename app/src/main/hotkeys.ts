@@ -17,6 +17,13 @@
 // core reports no support, Electron's globalShortcut goes through the XDG
 // GlobalShortcuts portal, with the collision rules below.
 //
+// Windows does not pass input aimed at a window that runs as administrator to
+// a hook with normal rights, so uiohook misses hotkeys while such a game has
+// focus. An elevated core (Recording priority) runs the same kind of
+// non-consuming hook and reports presses through the same `hotkeys.bind` /
+// `hotkey.pressed` path; while it does, uiohook matches are ignored so nothing
+// fires twice. A core without administrator rights reports unsupported.
+//
 // Requirements preserved: unfocused hotkeys work, rebind UI (suspend/resume),
 // settings persistence.
 import { app, globalShortcut, BrowserWindow } from "electron";
@@ -75,15 +82,16 @@ export class HotkeyManager {
   private useHook = false;
   private hookStarted = false;
   private hookListenerAttached = false;
-  // Linux: the core binds through the desktop's shortcut service (KDE
-  // kglobalaccel) when it reports support; otherwise Electron's portal path.
+  // Whether the core observes the hotkeys (hotkeys.bind supported): Linux
+  // through the desktop's shortcut service (KDE kglobalaccel), else Electron's
+  // portal path; Windows only when the core is elevated, else uiohook.
   // Decided again after every core (re)connect.
-  private linuxBackend: "unknown" | "core" | "portal" = "unknown";
+  private coreBackend: "unknown" | "core" | "fallback" = "unknown";
   private boundKey: string | null = null; // last binding set sent to the core
   private reportedKey = "";
 
   constructor(private core: CoreClient, private onError?: (message: string) => void,
-    private onLinuxStatus?: (statuses: HotkeyStatus[]) => void) {
+    private onCoreStatus?: (statuses: HotkeyStatus[]) => void) {
     this.useHook = hookAvailable;
     if (this.useHook) {
       try {
@@ -94,26 +102,31 @@ export class HotkeyManager {
         this.useHook = false;
       }
     }
-    if (process.platform === "linux") {
-      core.on("ready", () => {
-        this.linuxBackend = "unknown";
-        this.boundKey = null;
-        this.syncLinux();
-      });
-      core.on("event", (type: string, params: Record<string, unknown>) => {
-        if (type !== "hotkey.pressed" || this.linuxBackend !== "core") return;
-        const hotkey = this.current?.hotkeys.find(h => h.id === params.id);
-        if (hotkey) this.trigger(hotkey.id, hotkey.action, hotkey.durationSec);
-      });
-    }
+    core.on("ready", () => {
+      this.coreBackend = "unknown";
+      this.boundKey = null;
+      this.syncCore();
+    });
+    core.on("event", (type: string, params: Record<string, unknown>) => {
+      if (type !== "hotkey.pressed" || this.coreBackend !== "core") return;
+      const hotkey = this.current?.hotkeys.find(h => h.id === params.id);
+      if (hotkey) this.trigger(hotkey.id, hotkey.action, hotkey.durationSec);
+    });
   }
 
   // For diagnostics: which mechanism observes the configured hotkeys.
   get backend(): string {
-    if (this.useHook) return "keyboard hook";
-    if (process.platform !== "linux") return "globalShortcut";
-    return this.linuxBackend === "core" ? "desktop global shortcuts via the core"
-      : this.linuxBackend === "portal" ? "globalShortcut via GlobalShortcuts portal" : "pending";
+    if (process.platform === "linux") {
+      return this.coreBackend === "core" ? "desktop global shortcuts via the core"
+        : this.coreBackend === "fallback" ? "globalShortcut via GlobalShortcuts portal" : "pending";
+    }
+    if (this.coreBackend === "core") return "keyboard hook in the elevated core";
+    return this.useHook ? "keyboard hook" : "globalShortcut";
+  }
+
+  // Windows: hotkeys also reach windows that run as administrator.
+  get coversElevatedWindows(): boolean {
+    return process.platform === "win32" && this.coreBackend === "core";
   }
 
   private ensureHook(): void {
@@ -121,6 +134,7 @@ export class HotkeyManager {
     if (!this.hookListenerAttached) {
       uIOhook.on("keydown", (e: { keycode: number; altKey: boolean; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean }) => {
         if (this.suspended) return;
+        if (this.coreBackend === "core") return; // the elevated core reports these
         if (!this.current) return;
         for (const h of this.current.hotkeys) {
           if (!h.accelerator) continue;
@@ -205,7 +219,7 @@ export class HotkeyManager {
     }
     globalShortcut.unregisterAll();
     // Desktop shortcuts would swallow the keys the editor is listening for.
-    if (process.platform === "linux" && this.linuxBackend !== "portal" && this.core.ready) {
+    if (process.platform === "linux" && this.coreBackend !== "fallback" && this.core.ready) {
       this.boundKey = "[]";
       return this.core.invoke("hotkeys.bind", { bindings: [] }).then(() => {}, () => {});
     }
@@ -225,16 +239,20 @@ export class HotkeyManager {
     if (this.current) this.apply(this.current);
   }
 
-  // Linux results arrive asynchronously through onLinuxStatus; the returned
-  // list is the current state.
+  // Results from the core (Linux; Windows with an elevated core) arrive
+  // asynchronously through onCoreStatus; the returned list is the current state.
   apply(settings: Settings): HotkeyStatus[] {
     this.current = settings;
     if (this.suspended) return [...this.statuses.values()];
     if (process.platform === "linux") {
-      this.syncLinux();
+      this.syncCore();
       return [...this.statuses.values()];
     }
     this.ensureHook();
+    // Windows: an elevated core may take over; its results arrive through
+    // onCoreStatus. Until it answers, the app's own hook keeps working.
+    this.syncCore();
+    if (this.coreBackend === "core") return [...this.statuses.values()];
 
     if (this.useHook) {
       // Non-exclusive observer: always "ok" (no registration exclusivity), just validate parse.
@@ -253,12 +271,13 @@ export class HotkeyManager {
     return [...this.statuses.values()];
   }
 
-  private syncLinux(): void {
+  private syncCore(): void {
     const settings = this.current;
     if (!settings || this.suspended) return;
-    if (this.linuxBackend === "portal") {
+    if (this.coreBackend === "fallback") {
+      if (process.platform !== "linux") return; // apply() keeps uiohook
       this.registerShortcuts(settings);
-      this.reportLinux();
+      this.reportStatus();
       return;
     }
     if (!this.core.ready) return; // the core's "ready" syncs again
@@ -272,8 +291,8 @@ export class HotkeyManager {
     this.core.invoke("hotkeys.bind", { bindings }).then(raw => {
       if (this.boundKey !== key) return; // superseded (suspend or another binding set)
       const result = raw as HotkeyBindResult;
-      if (!result.supported) return this.usePortal();
-      this.linuxBackend = "core";
+      if (!result.supported) return this.useFallback();
+      this.coreBackend = "core";
       for (const accelerator of this.registered.values()) globalShortcut.unregister(accelerator);
       this.registered.clear();
       this.statuses.clear();
@@ -282,27 +301,32 @@ export class HotkeyManager {
         const ok = !h.accelerator || entry?.ok === true;
         this.statuses.set(h.id, { id: h.id, accelerator: h.accelerator, ok, error: ok ? undefined : entry?.error ?? "Not registered" });
       }
-      this.reportLinux();
+      this.reportStatus();
     }, (error: Error) => {
       if (this.boundKey !== key) return;
       this.boundKey = null; // retried on the next apply or reconnect
-      // Cores without hotkeys.bind keep Electron's portal path.
-      if (error.message.startsWith("Method not found")) this.usePortal();
+      // Cores without hotkeys.bind keep the app's own path.
+      if (error.message.startsWith("Method not found")) this.useFallback();
     });
   }
 
-  private usePortal(): void {
-    this.linuxBackend = "portal";
+  // Linux: Electron's portal path. Windows: the app's own hook (or
+  // globalShortcut), which apply() sets up again.
+  private useFallback(): void {
+    this.coreBackend = "fallback";
     this.boundKey = null;
-    this.syncLinux();
+    if (process.platform === "linux") return this.syncCore();
+    if (!this.current) return;
+    this.apply(this.current);
+    this.reportStatus(); // unchanged results are not reported again
   }
 
-  private reportLinux(): void {
+  private reportStatus(): void {
     const statuses = [...this.statuses.values()];
     const key = JSON.stringify(statuses);
     if (key === this.reportedKey) return;
     this.reportedKey = key;
-    this.onLinuxStatus?.(statuses);
+    this.onCoreStatus?.(statuses);
   }
 
   // Exclusive Electron globalShortcut registrations (Windows fallback, Linux portal path).

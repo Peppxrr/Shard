@@ -50,7 +50,7 @@ It is built on OBS Studio's capture engine, including OBS's official signed Game
 
 **Hardware encoding**
 - Records with NVIDIA NVENC or AMD AMF (H.264, HEVC and AV1 where your GPU supports them), or x264/x265 on the CPU. **Auto** picks the best available encoder and falls back to the CPU when needed.
-- Optional **Recording priority** (asks for administrator approval when you turn it on) raises the capture engine's GPU priority so recordings stay smooth while a game saturates the GPU.
+- Optional **Recording priority** (asks for administrator approval when you turn it on) raises the capture engine's GPU priority so recordings stay smooth while a game saturates the GPU. It also lets your hotkeys work in games that run as administrator.
 
 **Audio on separate tracks**
 - Desktop audio, microphones and individual applications are recorded on their own tracks.

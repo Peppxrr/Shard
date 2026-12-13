@@ -184,6 +184,29 @@ bool processElevated()
   return ok && elevation.TokenIsElevated != 0;
 }
 
+// PROCESS_QUERY_LIMITED_INFORMATION and TOKEN_QUERY are granted across
+// integrity levels for the user's own processes, so a normal core can tell
+// that a game runs as administrator.
+std::optional<bool> processElevated(uint32_t pid)
+{
+  if (pid == 0)
+    return std::nullopt;
+  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process)
+    return std::nullopt;
+  HANDLE token = nullptr;
+  std::optional<bool> elevated;
+  if (OpenProcessToken(process, TOKEN_QUERY, &token)) {
+    TOKEN_ELEVATION elevation{};
+    DWORD size = 0;
+    if (GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size))
+      elevated = elevation.TokenIsElevated != 0;
+    CloseHandle(token);
+  }
+  CloseHandle(process);
+  return elevated;
+}
+
 const char* processPriorityClassName()
 {
   switch (GetPriorityClass(GetCurrentProcess())) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { HotkeyEntry, HotkeyStatus } from "../../shared/contracts";
 import { Button, Card, Icon, IconButton, ShardSelect } from "./ui";
 import { HotkeyInput } from "./HotkeyControls";
+import { ElevatedGameNotice } from "./ElevatedGameNotice";
 import { DurationControl } from "./SettingControls";
 import { formatDurationLong } from "../../shared/duration";
 
@@ -22,6 +23,7 @@ export function HotkeysSettings({ hotkeys, onChange }: { hotkeys: HotkeyEntry[];
     setExpanded(id);
   };
   return <div className="stack">
+    <ElevatedGameNotice />
     <Card title="Keyboard shortcuts" sub="Capture a moment without leaving your game." className="shortcuts-card"
       actions={<Button icon={<Icon name="plus" size={15} />} onClick={add}>Add shortcut</Button>}>
       <div className="hotkeys">

@@ -250,9 +250,11 @@ export type RpcMethod =
   | "shutdown";
 
 // hotkeys.bind: the core registers the full hotkey set with the desktop's
-// global shortcut service (Linux: KDE kglobalaccel) and emits
-// `hotkey.pressed {id}`. Each call replaces the whole set; ids not listed are
-// unregistered. supported:false (Windows, no kglobalaccel) => results: [].
+// global shortcut service (Linux: KDE kglobalaccel; Windows: a non-consuming
+// keyboard hook in an elevated core, which also sees games that run as
+// administrator) and emits `hotkey.pressed {id}`. Each call replaces the whole
+// set; ids not listed are unregistered. supported:false (Windows core without
+// administrator rights, Linux without kglobalaccel) => results: [].
 export interface HotkeyBindParams {
   bindings: { id: string; accelerator: string; description: string }[]; // Electron accelerator strings
 }
@@ -296,6 +298,9 @@ export interface GameSessionInfo {
   emulator: boolean;
   primary: boolean;
   path: string; // active process image path, lowercase ("" when unknown)
+  // The active process runs as administrator (Windows). Its input reaches the
+  // app's hotkey hook only through an elevated core. null = unknown / Linux.
+  elevated: boolean | null;
 }
 
 // Games page artwork lookup; `path` is a running session's executable.
@@ -347,7 +352,9 @@ export interface CoreState {
 export interface CoreEvent {
   // clip.queued {request, requestedSec, depth}: a save was accepted (before muxing);
   // clip.saved/error carry the same `request` id; clip.dropped {request}: the ring stopped first.
-  // hotkey.pressed {id}: a hotkeys.bind binding fired. capture.method
+  // hotkey.pressed {id}: a hotkeys.bind binding fired. game.changed {exe,
+  // name, pid, known, elevated}: the primary game changed (`elevated` as in
+  // GameSessionInfo). capture.method
   // {method: CaptureMethod, reason}: the active capture method or its reason
   // changed (Linux reason "vkcapture_not_enabled": the game runs without the
   // obs-vkcapture layer, so it is captured through the desktop screencast).

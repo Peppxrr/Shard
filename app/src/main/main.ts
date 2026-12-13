@@ -317,7 +317,7 @@ async function main(): Promise<void> {
     devConsole.feed({ t: Date.now(), level: "app", text: `FATAL: ${msg}` });
   });
 
-  hotkeys = new HotkeyManager(core, (msg) => toast(msg), reportLinuxHotkeys);
+  hotkeys = new HotkeyManager(core, (msg) => toast(msg), reportCoreHotkeys);
 
   createWindow();
   applicationStarted = true;
@@ -634,8 +634,9 @@ function registerIpc(): void {
   });
   handle("hotkeys:suspend", () => hotkeys.suspend());
   handle("hotkeys:resume", () => hotkeys.resume());
-  // The hotkey editor shows registration errors on Linux only (Wayland portal limits).
-  handle("hotkeys:status", () => process.platform === "linux" ? hotkeys.statusList() : []);
+  // The hotkey editor shows registration errors where the core binds the
+  // hotkeys: Linux (Wayland portal limits) and Windows with an elevated core.
+  handle("hotkeys:status", () => process.platform === "linux" || hotkeys.coversElevatedWindows ? hotkeys.statusList() : []);
   handle("devconsole:toggle", () => devConsole.toggle());
   handle("processes:list", async () => listProcesses());
   handle("games:icons", async (_e, requests: unknown) => gameIcons(requests));
@@ -752,10 +753,11 @@ function applyAppSettings(s: Settings): void {
   });
 }
 
-// Linux registrations (desktop shortcut service or portal) resolve
-// asynchronously, including the first one at startup; each changed result is
-// reported here, to the dev console and the hotkey editor.
-function reportLinuxHotkeys(statuses: HotkeyStatus[]): void {
+// Registrations through the core (Linux desktop shortcut service or portal;
+// Windows elevated core) resolve asynchronously, including the first one at
+// startup; each changed result is reported here, to the dev console and the
+// hotkey editor.
+function reportCoreHotkeys(statuses: HotkeyStatus[]): void {
   for (const st of statuses) {
     if (st.ok) continue;
     const text = `Hotkey ${st.accelerator} failed to register: ${st.error ?? "key in use"}`;
@@ -826,10 +828,11 @@ function onCoreEvent(type: string, params: Record<string, unknown>): void {
       break;
     }
     case "game.changed": {
-      const p = params as { known: boolean; name: string | null; exe: string };
+      const p = params as { known: boolean; name: string | null; exe: string; elevated?: boolean | null };
       // Keep game identity for clip tagging. Capture-subject notifications are
       // the single user-facing popup, so detection never doubles it.
       lastGame = p.known ? p.name : null;
+      if (p.known && p.elevated === true) warnElevatedGame(p.name || p.exe, p.exe);
       break;
     }
     case "capture.subject": {
@@ -858,6 +861,24 @@ function onCoreEvent(type: string, params: Record<string, unknown>): void {
 
 let lastGame: string | null = null;
 let lastCaptureGame: string | null = null;
+const elevatedGamesWarned = new Set<string>();
+
+// Windows: input aimed at a game that runs as administrator never reaches the
+// app's own hotkey hook; only an elevated core (Recording priority) sees it.
+// Said once per game per run, where the player is looking.
+function warnElevatedGame(name: string, exe: string): void {
+  if (process.platform !== "win32" || hotkeys.coversElevatedWindows) return;
+  const settings = getSettings();
+  if (!settings.hotkeys.some(h => h.accelerator)) return;
+  const key = exe.toLowerCase();
+  if (elevatedGamesWarned.has(key)) return;
+  elevatedGamesWarned.add(key);
+  const text = `${name} runs as administrator, so Shard's shortcuts can't reach it. Turn on Recording priority in Settings › App to fix this.`;
+  devConsole.feed({ t: Date.now(), level: "app", severity: "warn", text });
+  const style = settings.app.notificationStyle;
+  if (style === "overlay") overlay.show(`Shortcuts can't reach ${name} (runs as admin)`, "capture");
+  else if (style === "windows") new Notification({ title: "Shard", body: text }).show();
+}
 let lastCaptureAt = 0;
 
 // Clip saves normally finish within a second. After severe GPU starvation the

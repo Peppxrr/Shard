@@ -1,4 +1,5 @@
 import { KeyCaps } from "./HotkeyControls";
+import { ElevatedGameNotice } from "./ElevatedGameNotice";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CaptureMethod, ClipRecord, CoreState, PerfSample, Settings } from "../../shared/contracts";
 import { fmtDuration, fmtSize, relativeDate, Viewer } from "./LibraryPage";
@@ -190,6 +191,7 @@ export const CapturePage = memo(function CapturePage({ settings, clips }: Props)
             <span>This game is recorded through screen capture, so windows and panels on top of it are recorded too. For game capture, turn on <strong>Game capture for all Vulkan/Proton games</strong> in Settings › Capture, or add <code>OBS_VKCAPTURE=1 %command%</code> to the game’s Steam launch options, then restart the game.</span>
           </div>
         )}
+        <ElevatedGameNotice />
       </section>
 
       <div data-shard-component="utility-rail" data-shard-slot="capture-summary" className="capture__grid utility-rail">

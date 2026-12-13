@@ -3,6 +3,7 @@
 #include "game_util.h"
 #include "log.h"
 #include "platform/window_system.h"
+#include "system_info.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -674,6 +675,18 @@ void GameSystem::updateCaptureSubject()
   sources_.setGameSubject(prim.exe, prim.gameName, prim.title, prim.cls, prim.pid);
 }
 
+namespace {
+
+// Whether the game runs as administrator: Windows does not deliver its input
+// to the app's hotkey hook unless the core is elevated too. null = unknown.
+nlohmann::json elevatedJson(uint32_t pid)
+{
+  const std::optional<bool> elevated = processElevated(pid);
+  return elevated ? nlohmann::json(*elevated) : nlohmann::json(nullptr);
+}
+
+} // namespace
+
 void GameSystem::emitGameChanged()
 {
   const GameSession prim = sessions_.primary();
@@ -682,7 +695,8 @@ void GameSystem::emitGameChanged()
                {{"exe", known ? prim.exe : ""},
                 {"name", known ? nlohmann::json(prim.gameName) : nlohmann::json(nullptr)},
                 {"pid", known ? prim.pid : 0},
-                {"known", known}});
+                {"known", known},
+                {"elevated", elevatedJson(known ? prim.pid : 0)}});
 }
 
 // ------------------------------------------------------------ discovery ---
@@ -860,7 +874,8 @@ nlohmann::json GameSystem::sessionsJson() const
                    {"launcher", s.launcher.empty() ? nlohmann::json(nullptr) : nlohmann::json(s.launcher)},
                    {"emulator", s.emulator},
                    {"primary", s.primary},
-                   {"path", s.path}});
+                   {"path", s.path},
+                   {"elevated", elevatedJson(s.pid)}});
   }
   return arr;
 }
