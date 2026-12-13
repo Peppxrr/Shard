@@ -138,7 +138,8 @@ DetectionResult GameDetector::detect(const ProcessInfo& p, const DetectContext& 
       product && !runtimeProduct && product->classification() == "confirmed-game";
   const bool explicitUser = exact && exact->source == GameSource::User;
   const bool minecraftClient = isMinecraftClientProcess(p.exe, p.commandLine);
-  const bool gameRuntime = ctx.runtime.gameRuntime || minecraftClient;
+  const bool leagueClient = isLeagueOfLegendsGameProcess(p.exe, ctx.window.windowClass);
+  const bool gameRuntime = ctx.runtime.gameRuntime || minecraftClient || leagueClient;
 
   if (isConfirmedNonGame(product)) {
     result.reasons.push_back({"authoritative product type", -200,
@@ -190,6 +191,11 @@ DetectionResult GameDetector::detect(const ProcessInfo& p, const DetectContext& 
   if (minecraftClient) {
     result.reasons.push_back({"Minecraft Java client", 40,
                               "Java invokes a recognized Minecraft client entry point or client launch target"});
+    result.score += 40;
+  }
+  if (leagueClient) {
+    result.reasons.push_back({"League of Legends client", 40,
+                              "League of Legends.exe owns Riot's game window (RiotWindowClass)"});
     result.score += 40;
   }
   if (ctx.runtime.gameInput) {
@@ -273,6 +279,8 @@ DetectionResult GameDetector::detect(const ProcessInfo& p, const DetectContext& 
 
   const bool largeRenderWindow = ctx.window.area >= (int64_t)640 * 360;
   const bool minecraftRenderSurface = minecraftClient && ctx.runtime.graphicsApi && largeRenderWindow;
+  // Graphics modules are not required: Vanguard may block module enumeration.
+  const bool leagueRenderSurface = leagueClient && largeRenderWindow;
   // Render behavior corroborates identity; it is never identity. Fullscreen
   // alone is intentionally excluded because browsers, file dialogs, Python
   // GUIs, media tools, and desktop shells can all own fullscreen GPU surfaces.
@@ -307,7 +315,7 @@ DetectionResult GameDetector::detect(const ProcessInfo& p, const DetectContext& 
   const bool untrustedProduct = !product || runtimeProduct;
   const bool unknownShape = untrustedProduct && !ctx.runtime.webRuntime &&
                             (((ctx.recentProcess || runtimeProduct || ctx.visibleWindowMs >= 1500) && ctx.runtime.gameRuntime) ||
-                             stableGameInputSurface || minecraftRenderSurface);
+                             stableGameInputSurface || minecraftRenderSurface || leagueRenderSurface);
   const bool minimizedKnownShape =
       knownMinimizedWindow && !ctx.runtime.webRuntime &&
       ((confirmedProduct && (gameRuntime || ctx.runtime.graphicsApi)) || (runtimeProduct && gameRuntime));
@@ -320,7 +328,9 @@ DetectionResult GameDetector::detect(const ProcessInfo& p, const DetectContext& 
     // product immediately, then re-runs detection to bind the process to it.
     result.decision = DetectionResult::Decision::Detected;
     if (!product) {
-      result.gameName = minecraftClient ? "Minecraft" : trim(ctx.window.title);
+      result.gameName = minecraftClient ? "Minecraft"
+                        : leagueClient  ? "League of Legends"
+                                        : trim(ctx.window.title);
       if (result.gameName.empty()) {
         result.gameName = baseName(p.exe);
         const size_t dot = result.gameName.rfind('.');

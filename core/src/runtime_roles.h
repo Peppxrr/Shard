@@ -120,6 +120,16 @@ inline bool isMinecraftClientProcess(const std::string& exe, const std::string& 
   return client;
 }
 
+// League of Legends runs on Riot's in-house engine (no recognized engine DLL),
+// and Vanguard can deny module enumeration. The in-game client is identified by
+// its executable together with Riot's game window class. The lobby/launcher
+// processes (LeagueClient.exe, LeagueClientUx.exe, RiotClientServices.exe) never
+// match.
+inline bool isLeagueOfLegendsGameProcess(const std::string& exe, const std::string& windowClass)
+{
+  return toLower(exe) == "league of legends.exe" && toLower(windowClass) == "riotwindowclass";
+}
+
 // Editor identity is separate from engine identity: Play mode and preview
 // surfaces can load the same graphics/input/runtime libraries as shipped games.
 // Never reject a game merely because its title or parent mentions an editor.

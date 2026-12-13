@@ -502,6 +502,44 @@ static void testMinecraftJavaClientIdentity()
   CHECK_EQ((int)client(vanilla).decision, (int)DetectionResult::Decision::Ignored);
 }
 
+static void testLeagueOfLegendsClientIdentity()
+{
+  TestDir dir("league-client");
+  GameRegistry reg;
+  reg.setPath((dir.root / "games.json").string());
+  reg.load();
+  auto window = [](const std::string& cls, const std::string& title) {
+    WindowFacts facts = gameWindow(false, title);
+    facts.windowClass = cls;
+    return facts;
+  };
+  const std::string gameDir = "c:\\riot games\\league of legends\\game\\";
+  // Vanguard may deny module enumeration, so no runtime facts are required.
+  const auto game = detectWith(reg, proc("league of legends.exe", 110, 0, gameDir + "league of legends.exe", 1000),
+                               {}, {}, window("RiotWindowClass", "League of Legends (TM) Client"), 60000, {});
+  CHECK_EQ((int)game.decision, (int)DetectionResult::Decision::Detected);
+  CHECK_EQ(game.gameName, std::string("League of Legends"));
+
+  // The lobby/launcher UI never qualifies through this identity.
+  const std::string clientDir = "c:\\riot games\\league of legends\\";
+  for (const auto& exe : {"leagueclient.exe", "leagueclientux.exe"}) {
+    CHECK((int)detectWith(reg, proc(exe, 111, 0, clientDir + exe, 1000), {}, {},
+                          window("RiotWindowClass", "League of Legends"), 60000, {}).decision !=
+          (int)DetectionResult::Decision::Detected);
+  }
+  CHECK((int)detectWith(reg, proc("riotclientservices.exe", 112), {}, {},
+                        window("RiotWindowClass", "Riot Client"), 60000, {}).decision !=
+        (int)DetectionResult::Decision::Detected);
+  // The executable name alone, or a small window, is not enough.
+  CHECK((int)detectWith(reg, proc("league of legends.exe", 113), {}, {},
+                        window("Chrome_WidgetWin_1", "League of Legends"), 60000, {}).decision !=
+        (int)DetectionResult::Decision::Detected);
+  WindowFacts small = window("RiotWindowClass", "League of Legends (TM) Client");
+  small.area = 320 * 180;
+  CHECK((int)detectWith(reg, proc("league of legends.exe", 114), {}, {}, small, 60000, {}).decision !=
+        (int)DetectionResult::Decision::Detected);
+}
+
 static void testDetectorNonGames()
 {
   GameRegistry reg;
@@ -1537,6 +1575,8 @@ int main()
     std::printf("ok: detector/user\n");
     testMinecraftJavaClientIdentity();
     std::printf("ok: detector/minecraft-java\n");
+    testLeagueOfLegendsClientIdentity();
+    std::printf("ok: detector/league-of-legends\n");
     testDetectorNonGames();
     testEditorsAndVisibleGames();
     std::printf("ok: detector/non-games\n");
