@@ -2,6 +2,10 @@
 
 #include "game_util.h"
 
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 namespace shard {
@@ -137,6 +141,53 @@ inline bool isEditorProcess(const std::string& exe, const std::string& commandLi
     return args.find(" --editor ") != std::string::npos ||
            args.find(" -e ") != std::string::npos ||
            args.find(" --project-manager ") != std::string::npos;
+  }
+  return false;
+}
+
+// Godot links its engine statically, so an exported game has no engine DLL.
+// Its export layout is the identity instead: a data pack beside the player
+// (game.exe + game.pck, game.x86_64 + game.pck), a pack embedded at the end of
+// the executable (followed by its size and the "GDPC" magic), or the "pck" PE
+// section every Windows export template reserves for embedding. The editor
+// binary has none of these, so editor runs stay out like Unity Play mode.
+inline bool isGodotExport(const std::filesystem::path& exe)
+{
+  if (exe.empty() || exe.extension() == ".pck")
+    return false;
+  std::error_code error;
+  std::filesystem::path pack = exe;
+  pack.replace_extension(".pck");
+  if (std::filesystem::is_regular_file(pack, error))
+    return true;
+
+  std::ifstream in(exe, std::ios::binary);
+  if (!in)
+    return false;
+  unsigned char bytes[40] = {};
+  const auto readAt = [&](std::streamoff offset, std::ios::seekdir from, size_t count) {
+    in.clear();
+    in.seekg(offset, from);
+    return static_cast<bool>(in.read(reinterpret_cast<char*>(bytes), static_cast<std::streamsize>(count)));
+  };
+  if (readAt(-4, std::ios::end, 4) && std::memcmp(bytes, "GDPC", 4) == 0)
+    return true;
+
+  const auto u16 = [&](size_t at) { return static_cast<uint32_t>(bytes[at] | (bytes[at + 1] << 8)); };
+  const auto u32 = [&](size_t at) { return u16(at) | (u16(at + 2) << 16); };
+  if (!readAt(0, std::ios::beg, 2) || bytes[0] != 'M' || bytes[1] != 'Z' || !readAt(0x3c, std::ios::beg, 4))
+    return false;
+  const std::streamoff header = u32(0);
+  // "PE\0\0", then the COFF header: section count at +6, optional header size at +20.
+  if (!readAt(header, std::ios::beg, 24) || std::memcmp(bytes, "PE\0\0", 4) != 0)
+    return false;
+  const uint32_t sections = u16(6);
+  std::streamoff section = header + 24 + u16(20);
+  for (uint32_t i = 0; i < sections && i < 96; i++, section += 40) {
+    if (!readAt(section, std::ios::beg, 40))
+      return false;
+    if (std::memcmp(bytes, "pck\0\0\0\0\0", 8) == 0)
+      return true;
   }
   return false;
 }

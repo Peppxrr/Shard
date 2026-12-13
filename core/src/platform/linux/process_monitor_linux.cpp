@@ -269,8 +269,11 @@ Identity identify(uint32_t pid, const std::string& comm, const std::vector<std::
 const char* const kGraphicsModules[] = {
     "d3d9.dll", "d3d10.dll", "d3d10_1.dll", "d3d11.dll", "d3d12.dll", "dxgi.dll", "opengl32.dll", "vulkan-1.dll",
 };
+// Godot and other statically linked engines have no module of their own; see
+// isGodotExport and the Windows list for the reasoning.
 const char* const kGameRuntimeModules[] = {
     "unityplayer.dll", "gameassembly.dll", "unityplayer.so", "gameassembly.so",
+    "love.dll", "fna3d.dll", // LOVE (love2d) and FNA under Proton/Wine
 };
 const char* const kModernGameInputModules[] = {
     "windows.gaming.input.dll", "gameinput.dll",
@@ -443,6 +446,8 @@ ProcessRuntimeFacts ProcessMonitor::probeRuntime(uint32_t pid) const
     facts.editorRuntime = facts.editorRuntime || regularFile(root + "/Data/Managed/UnityEditor.dll") ||
                           regularFile(root + "/Data/Managed/UnityEngine/UnityEditor.dll");
   }
+  if (!id.path.empty())
+    facts.gameRuntime = isGodotExport(std::filesystem::path(id.path));
   // Electron keeps the same distribution layout and app.asar argument on
   // Linux (Discord, launchers, editors) as on Windows.
   facts.webRuntime = (!id.wine && hasElectronApplicationLayout(id.path)) ||
@@ -479,7 +484,9 @@ ProcessRuntimeFacts ProcessMonitor::probeRuntime(uint32_t pid) const
                               startsWith(name, "libunrealeditor-") || startsWith(name, "libue4editor-");
     facts.editorRuntime = facts.editorRuntime || editorModule;
     facts.gameRuntime = facts.gameRuntime || moduleMatches(name, kGameRuntimeModules) ||
-                        (!editorModule && startsWith(name, "libunreal"));
+                        (!editorModule && startsWith(name, "libunreal")) ||
+                        (startsWith(name, "rgss") && endsWith(name, ".dll")) || // RPG Maker XP/VX/VX Ace
+                        sharedObject(name, "liblove") || startsWith(name, "liblove-") || sharedObject(name, "libfna3d");
     modernGameInput = modernGameInput || moduleMatches(name, kModernGameInputModules);
     controllerInput = controllerInput || moduleMatches(name, kControllerInputModules);
     facts.webRuntime = facts.webRuntime || moduleMatches(name, kWebRuntimeModules) || endsWith(name, ".node");

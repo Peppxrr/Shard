@@ -181,10 +181,20 @@ const wchar_t* const kGraphicsModules[] = {
 // Strong semantic identity only. SDL, FMOD, Mono, Steam API, and graphics APIs
 // are general-purpose middleware used by ordinary desktop software; treating
 // any one of them as a game caused the generic-GUI false positives this probe
-// exists to prevent.
+// exists to prevent. Engines that link statically (Godot, Unreal, Source 2,
+// RE Engine, Frostbite, id Tech, Bevy, ...) have no DLL of their own; Godot is
+// recognized by its export layout, the rest through launcher metadata.
 const wchar_t* const kGameRuntimeModules[] = {
     L"unityplayer.dll", L"gameassembly.dll",
+    L"love.dll",  // LOVE (love2d), including fused games renamed from love.exe
+    L"fna3d.dll", // FNA (XNA reimplementation) renderer
 };
+
+// RPG Maker XP/VX/VX Ace player runtime: RGSS100J.dll ... RGSS301.dll.
+bool isRgssModule(const wchar_t* name)
+{
+  return moduleStartsWith(name, L"rgss") && moduleEndsWith(name, L".dll");
+}
 
 const wchar_t* const kModernGameInputModules[] = {
     L"windows.gaming.input.dll", L"gameinput.dll",
@@ -415,6 +425,8 @@ ProcessRuntimeFacts ProcessMonitor::probeRuntime(uint32_t pid) const
         regularFile(root + "\\Data\\Managed\\UnityEditor.dll") ||
         regularFile(root + "\\Data\\Managed\\UnityEngine\\UnityEditor.dll");
   }
+  if (!process.path.empty())
+    facts.gameRuntime = isGodotExport(std::filesystem::path(wideFromUtf8(process.path)));
   // Electron's browser process does not consistently keep chrome_elf.dll
   // loaded. Its signed distribution layout and app.asar command line are
   // stable runtime evidence shared by CurseForge, Discord, launchers, and
@@ -442,7 +454,8 @@ ProcessRuntimeFacts ProcessMonitor::probeRuntime(uint32_t pid) const
     facts.probeSucceeded = true;
     do {
       facts.graphicsApi = facts.graphicsApi || moduleMatches(module.szModule, kGraphicsModules);
-      facts.gameRuntime = facts.gameRuntime || moduleMatches(module.szModule, kGameRuntimeModules);
+      facts.gameRuntime = facts.gameRuntime || moduleMatches(module.szModule, kGameRuntimeModules) ||
+                          isRgssModule(module.szModule);
       // These editor-only DLLs override positive engine/input evidence.
       facts.editorRuntime = facts.editorRuntime ||
           _wcsicmp(module.szModule, L"unityeditor.dll") == 0 ||
