@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.17
+
+- Hotkeys now work in games that run as administrator, such as League of Legends and Red Dead Redemption 2, when Recording priority is on. Without it, Shard tells you when a game is out of reach of your shortcuts.
+- Games made with Godot, LÖVE, FNA and RPG Maker XP/VX/VX Ace are now detected, and so is League of Legends.
+- Fixed custom themes' replacement icons not appearing.
+- The export finished window no longer shows a checkmark.
+
 ## 0.1.16
 
 - Fixed games that run at a different aspect ratio than your screen (such as Counter-Strike 2 at 4:3 stretched) showing a second, stretched copy of the game in the black bars of clips.
